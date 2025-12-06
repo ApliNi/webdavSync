@@ -17,7 +17,7 @@ async function syncWebDAV() {
     const sourceUrl = new URL(cfg.SOURCE_CONFIG.url);
     const destUrl = new URL(cfg.DEST_CONFIG.url);
 
-    // 如果为同一服务器，创建一个根客户端用于 COPY 操作
+    // 如果为同一服务端，创建一个根客户端用于 COPY 操作
     let rootClient = null;
     if (sourceUrl.origin === destUrl.origin && cfg.ENABLE_SERVER_SIDE_COPY) {
         rootClient = createClient(sourceUrl.origin, {
@@ -43,7 +43,9 @@ async function syncWebDAV() {
             if (sourceItem.type === 'directory') {
                 if (!destItem) toCreateDirs.push(sourceItem);
             } else {
-                if (!destItem || sourceItem.size !== destItem.size || new Date(sourceItem.lastmod) > new Date(destItem.lastmod)) {
+                if (!destItem || sourceItem.size !== destItem.size ||
+                    (Math.abs(new Date(sourceItem.lastmod) - new Date(destItem.lastmod)) > cfg.TIME_TOLERANCE_MS &&
+                     new Date(sourceItem.lastmod) > new Date(destItem.lastmod))) {
                     toCopyFiles.push(sourceItem);
                 }
             }
@@ -115,7 +117,7 @@ async function syncWebDAV() {
                                 }
 
                                 if (rootClient) {
-                                    progressManager.update(workerId, `${prefix} [服务器复制] ~ ${file.filename}`);
+                                    progressManager.update(workerId, `${prefix} [服务端复制] ~ ${file.filename}`);
                                     
                                     const sourceBasePath = new URL(cfg.SOURCE_CONFIG.url).pathname;
                                     const destBasePath = new URL(cfg.DEST_CONFIG.url).pathname;
@@ -203,6 +205,7 @@ function formatProgressBar(progress, transferredBytes = 0, totalBytes = 0) {
 const progressManager = {
     lines: [],
     header: '',
+	lock: false,
     setup(numLines, headerText = '') {
         this.lines = Array(numLines).fill('');
         this.header = headerText;
@@ -212,8 +215,12 @@ const progressManager = {
         this.render();
     },
     render() {
-		process.stdout.write(`\x1B[2J\x1B[H${this.header}\n${this.lines.join('\n')}\n`);
-		// process.stdout.write(`${this.header}\n${this.lines.join('\n')}\n`); // debug
+		if(this.lock) return;
+		this.lock = true;
+		setTimeout(() => {
+			process.stdout.write(`\x1B[2J\x1B[H${this.header}\n${this.lines.join('\n')}\n`);
+			this.lock = false;
+		}, 100);
     },
     clear() {
         process.stdout.write('\x1B[2J\x1B[H');
