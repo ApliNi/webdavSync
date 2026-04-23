@@ -11,6 +11,6 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "webdav": "^5.8.0"
+    "webdav": "^5.9.0"
   }
 }
